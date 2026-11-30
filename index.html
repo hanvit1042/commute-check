@@ -128,6 +128,10 @@ label{display:block;font-weight:700;font-size:15px;margin-top:8px}
     <div id="frSum" hidden style="display:flex;align-items:center;gap:8px"><span id="frSumT" class="muted" style="flex:1"></span><button class="ghost" id="frEdit" style="min-height:40px;padding:0 14px">변경</button></div>
     <div id="frBody"><div id="frBox"></div><div style="display:flex;gap:8px;margin-top:6px"><button id="frGo" style="flex:1;min-height:46px">선택한 곳 찾기</button><button class="ghost" id="frClr" style="min-height:46px;padding:0 14px">전체 해제</button></div></div>
   </div>
+  <div id="atPick" class="card" style="padding:10px 12px" hidden>
+    <div id="atSum" hidden style="display:flex;align-items:center;gap:8px"><span id="atSumT" class="muted" style="flex:1"></span><button class="ghost" id="atEdit" style="min-height:40px;padding:0 14px">변경</button></div>
+    <div id="atBody"><div id="atBox"></div><div style="display:flex;gap:8px;margin-top:6px"><button id="atGo" style="flex:1;min-height:46px">선택한 은행 찾기</button><button class="ghost" id="atClr" style="min-height:46px;padding:0 14px">전체 해제</button></div></div>
+  </div>
   <div class="tabs" id="cTabs" hidden><button id="tNear">가까운 순</button><button id="tRate">추천순(별점)</button></div>
   <div id="nOut"></div>
   <p><button class="ghost" id="nMore">범위 넓히기</button></p>
@@ -204,6 +208,9 @@ $('mCafe').onclick=function(){CM='near';near('cafe',0)};
 $('tNear').onclick=function(){CM='near';near(NK,NI)};
 $('tRate').onclick=function(){CM='rate';near(NK,NI)};
 $('mFr').onclick=function(){near('fr',0)};
+$('atGo').onclick=function(){put('atmSel',JSON.stringify((ATS||atSel()).slice()));near('atm',0)};
+$('atClr').onclick=function(){put('atmSel','[]');ATS=[];atDraw()};
+$('atEdit').onclick=function(){ATS=atSel();atDraw();atFold(false)};
 $('frGo').onclick=function(){put('frSel',JSON.stringify(frPicked()));near('fr',0)};
 $('frClr').onclick=function(){put('frSel','[]');FRS=[];frDraw();$('nOut').innerHTML=''};
 $('frEdit').onclick=function(){FRS=frSel();frDraw();frFold(false)};
@@ -446,13 +453,53 @@ async function frSearch(p,i,c){
   });
   $('nOut').innerHTML=h+'</div><p class="muted">선택한 브랜드 '+sel.length+'개 · 반경 '+fmt(N.r[i])+' 안 가까운 '+Math.min(20,all.length)+'곳 (전체 '+all.length+'곳)</p>';
 }
+// ATM 은행별: [표시이름, 검색어(생략 시 표시이름+' ATM'), 이름 확인 정규식]
+var ATB=[['국민은행','국민은행 ATM','KB|국민'],['신한은행','신한은행 ATM','신한'],['우리은행','우리은행 ATM','우리'],['하나은행','하나은행 ATM','하나|KEB'],['농협','농협 ATM','농협|NH'],['기업은행','기업은행 ATM','기업은행|IBK'],['SC제일은행','SC제일은행 ATM','SC|제일'],['씨티은행','씨티은행 ATM','씨티|citi'],['iM뱅크(대구)','iM뱅크 ATM','iM|대구'],['부산은행','부산은행 ATM','부산은행|BNK'],['경남은행','경남은행 ATM','경남은행'],['광주은행','광주은행 ATM','광주은행'],['전북은행','전북은행 ATM','전북은행'],['제주은행','제주은행 ATM','제주은행'],['수협','수협 ATM','수협|Sh'],['신협','신협 ATM','신협'],['새마을금고','새마을금고 ATM','새마을'],['우체국','우체국 ATM','우체국']];
+var ATR={};ATB.forEach(function(b){ATR[b[0]]={q:b[1],re:new RegExp(b[2],'i')}});
+var CONV=/편의점|\bCU\b|GS\s?25|세븐일레븐|7-?eleven|이마트\s?24|미니스톱/i;
+var ATS=null;
+function atSel(){try{return JSON.parse(get('atmSel')||'[]').filter(function(n){return ATR[n]})}catch(e){return []}}
+function atDraw(){
+  if(ATS===null)ATS=atSel();
+  var t='<div>';
+  ATB.forEach(function(b){var on=ATS.indexOf(b[0])>=0;t+='<label class="ck'+(on?' on':'')+'"><input type="checkbox" value="'+esc(b[0])+'"'+(on?' checked':'')+'>'+esc(b[0])+'</label>'});
+  $('atBox').innerHTML=t+'</div>';
+  $('atBox').querySelectorAll('input').forEach(function(i){i.onchange=function(){
+    var k=ATS.indexOf(i.value);if(i.checked&&k<0)ATS.push(i.value);if(!i.checked&&k>=0)ATS.splice(k,1);i.parentNode.className='ck'+(i.checked?' on':'')}});
+}
+function atFold(on){
+  var sel=atSel();
+  $('atBody').hidden=on;$('atSum').hidden=!on;
+  if(on)$('atSumT').textContent='은행: '+(sel.length?sel.join(', '):'전체');
+}
+async function atSearch(p,i,c){
+  var sel=atSel(),N=NEAR.atm;
+  var hd={Authorization:'KakaoAK '+(get('kakaoKey')||DEF.kakao)};
+  var rs=await Promise.all(sel.map(function(n){
+    var b=ATR[n];
+    return fetch('https://dapi.kakao.com/v2/local/search/keyword.json?query='+encodeURIComponent(b.q)+'&x='+p[1]+'&y='+p[0]+'&radius='+N.r[i]+'&sort=distance&size=15',{headers:hd,signal:c.signal})
+      .then(function(r){return r.json()}).then(function(j){if(!j.documents)throw new Error(j.message||'조회 실패');
+        return j.documents.filter(function(x){return b.re.test(x.place_name)&&!CONV.test((x.category_name||'')+' '+x.place_name)}).map(function(x){x._b=n;return x})});
+  }));
+  var seen={},all=[];
+  rs.forEach(function(a){a.forEach(function(x){if(!seen[x.id]){seen[x.id]=1;all.push(x)}})});
+  all.sort(function(a,b){return (parseInt(a.distance,10)||0)-(parseInt(b.distance,10)||0)});
+  if(!all.length){$('nOut').innerHTML='<div class="card muted">이 반경에는 선택한 은행 ATM이 없습니다. 아래 "범위 넓히기"를 눌러 보세요.</div>';return}
+  var h='<div class="card">';
+  all.slice(0,20).forEach(function(x){
+    h+='<div class="it"><b>'+esc(x.place_name)+'</b><span class="m"> '+fmt(parseInt(x.distance,10)||0)+'</span><br><span class="m">'+esc(x.road_address_name||x.address_name||'')+(x.phone?' · '+esc(x.phone):'')+'</span><br>'
+      +nav(x.place_name,x.y,x.x)+'<a class="lk" target="_blank" rel="noopener" href="'+esc(x.place_url||'#')+'">후기·상세</a></div>';
+  });
+  $('nOut').innerHTML=h+'</div><p class="muted">선택한 은행 '+sel.length+'곳 · 반경 '+fmt(N.r[i])+' 안 가까운 '+Math.min(20,all.length)+'곳 (편의점 제외)</p>';
+}
 async function near(k,i){
   var N=NEAR[k];NK=k;NI=i;
   view('near');
   $('nTitle').textContent=N.t+' · 반경 '+fmt(N.r[i]);
   $('nMore').hidden=i>=N.r.length-1;
   $('cTabs').hidden=!(k==='cafe'||k==='food');
-  $('frPick').hidden=k!=='fr';if(k==='fr'){if($('frBox').innerHTML==='')frDraw();frFold(frSel().length>0)}
+  $('frPick').hidden=k!=='fr';
+  $('atPick').hidden=k!=='atm';if(k==='atm'){if($('atBox').innerHTML==='')atDraw();atFold(true)}if(k==='fr'){if($('frBox').innerHTML==='')frDraw();frFold(frSel().length>0)}
   $('tNear').className=CM==='near'?'on':'';$('tRate').className=CM==='rate'?'on':'';
   $('nOut').innerHTML='<div class="card muted">현재 위치 확인 중…</div>';
   var c=new AbortController();var t=setTimeout(function(){c.abort()},15000);
@@ -515,6 +562,7 @@ async function near(k,i){
       return;
     }
     if(k==='fr'){await frSearch(p,i,c);return}
+    if(k==='atm'&&atSel().length){await atSearch(p,i,c);return}
     if(k==='park'){var pk=await parkData();if(pk&&pk.p&&pk.p.length){renderPark(p,i,pk);return}}
     var u='https://dapi.kakao.com/v2/local/'+N.u+'&x='+p[1]+'&y='+p[0]+'&radius='+N.r[i]+'&sort=distance&size=15';
     var r=await fetch(u,{headers:{Authorization:'KakaoAK '+(get('kakaoKey')||DEF.kakao)},signal:c.signal});
@@ -522,7 +570,7 @@ async function near(k,i){
     if(!j.documents)throw new Error(j.message||'조회 실패');
     var d=j.documents;
     if(k==='food'){d=d.filter(function(x){return (x.category_name||'').indexOf('카페')<0})}
-    if(k==='atm'){var g2=d.filter(function(x){return /ATM|현금|CD기|365/i.test(x.place_name)});if(g2.length)d=g2}
+    if(k==='atm'){var g2=d.filter(function(x){return /ATM|현금|CD기|365/i.test(x.place_name)});if(g2.length)d=g2;d=d.filter(function(x){return !CONV.test((x.category_name||'')+' '+x.place_name)})}
     if(k==='park'){var g=d.filter(function(x){return x.place_name.indexOf('공영')>-1});if(g.length)d=g}
     if(!d.length){$('nOut').innerHTML='<div class="card muted">이 반경에는 결과가 없습니다. 아래 "범위 넓히기"를 눌러 보세요.</div>';return}
     var h='<div class="card">';
