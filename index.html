@@ -391,7 +391,7 @@ async function near(k,i){
       var gu=gUse();
       if(gu.n>=G_MAX){$('nOut').innerHTML='<div class="banner b-bad">이번 달 구글 추천순 사용 한도('+G_MAX+'회)에 도달했습니다<small>과금을 막기 위해 조회를 멈췄습니다. "가까운 순" 탭은 계속 쓸 수 있고, 다음 달 1일에 다시 열립니다.</small></div>';return}
       gu.n++;put('gCnt',JSON.stringify(gu));
-      var gr=await fetch('https://places.googleapis.com/v1/places:searchNearby',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':gk,'X-Goog-FieldMask':'places.displayName,places.rating,places.userRatingCount,places.formattedAddress,places.location,places.googleMapsUri'},body:JSON.stringify({includedTypes:k==='cafe'?['cafe']:['restaurant'],excludedTypes:k==='cafe'?[]:['cafe','coffee_shop'],maxResultCount:20,languageCode:'ko',locationRestriction:{circle:{center:{latitude:p[0],longitude:p[1]},radius:N.r[i]}}}),signal:c.signal});
+      var gr=await fetch('https://places.googleapis.com/v1/places:searchNearby',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':gk,'X-Goog-FieldMask':'places.displayName,places.rating,places.userRatingCount,places.formattedAddress,places.location,places.googleMapsUri,places.currentOpeningHours'},body:JSON.stringify({includedTypes:k==='cafe'?['cafe']:['restaurant'],excludedTypes:k==='cafe'?[]:['cafe','coffee_shop'],maxResultCount:20,languageCode:'ko',locationRestriction:{circle:{center:{latitude:p[0],longitude:p[1]},radius:N.r[i]}}}),signal:c.signal});
       var gj=await gr.json();
       if(gj.error)throw new Error('구글 조회 실패: '+(gj.error.message||gj.error.status));
       var gp=(gj.places||[]).filter(function(x){return x.rating});
@@ -403,7 +403,10 @@ async function near(k,i){
       var rh='<div class="card">';
       gp.slice(0,15).forEach(function(x){
         var nm=(x.displayName&&x.displayName.text)||'';
-        rh+='<div class="it"><b>'+esc(nm)+'</b><span class="star">★ '+x.rating.toFixed(1)+'</span> <span class="m">(리뷰 '+num(x.userRatingCount||0)+'개) · '+fmt(Math.round(x._d))+'</span><br><span class="m">'+esc(x.formattedAddress||'')+'</span><br>'
+        var oh=x.currentOpeningHours,op='',wd=oh&&oh.weekdayDescriptions?oh.weekdayDescriptions[(new Date().getDay()+6)%7]:'';
+        if(oh&&typeof oh.openNow==='boolean')op=oh.openNow?'<span class="chip c-ok">영업중</span>':'<span class="chip c-bad">영업 종료</span>';
+        else op='<span class="m">영업시간 정보 없음</span>';
+        rh+='<div class="it"><b>'+esc(nm)+'</b><span class="star">★ '+x.rating.toFixed(1)+'</span> <span class="m">(리뷰 '+num(x.userRatingCount||0)+'개) · '+fmt(Math.round(x._d))+'</span><br>'+op+(wd?' <span class="m">'+esc(wd.replace(/^[^:]*:\s*/,'오늘 '))+'</span>':'')+'<br><span class="m">'+esc(x.formattedAddress||'')+'</span><br>'
           +(x.location?''+nav(nm,x.location.latitude,x.location.longitude)+'':'')
           +'<a class="lk" target="_blank" rel="noopener" href="'+esc(x.googleMapsUri||'#')+'">구글 후기</a></div>';
       });
