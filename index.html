@@ -45,7 +45,8 @@ label{display:block;font-weight:700;font-size:15px;margin-top:8px}
 .dot:first-child{margin-left:0}
 .menu{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .menu button{min-height:88px}.menu button:last-child:nth-child(odd){grid-column:1/-1}
-.ck{display:inline-block;margin:0 6px 8px 0;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:15px;cursor:pointer;user-select:none}
+[hidden]{display:none!important}
+.ck{display:inline-block;margin:0 4px 6px 0;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:14px;cursor:pointer;user-select:none}
 .ck input{display:none}
 .ck.on{background:var(--main);color:var(--onmain);border-color:var(--main)}
 .menu small{display:block;font-weight:400;font-size:14px}
@@ -123,7 +124,10 @@ label{display:block;font-weight:700;font-size:15px;margin-top:8px}
 <section id="near" hidden>
   <p><button class="ghost toHome">← 처음으로</button></p>
   <h2 id="nTitle"></h2>
-  <div id="frPick" class="card" hidden><div id="frBox"></div><button id="frGo" style="width:100%">선택한 곳 찾기</button><p style="margin:8px 0 0"><button class="ghost" id="frClr">전체 해제</button></p></div>
+  <div id="frPick" class="card" style="padding:10px 12px" hidden>
+    <div id="frSum" hidden style="display:flex;align-items:center;gap:8px"><span id="frSumT" class="muted" style="flex:1"></span><button class="ghost" id="frEdit" style="min-height:40px;padding:0 14px">변경</button></div>
+    <div id="frBody"><div id="frBox"></div><div style="display:flex;gap:8px;margin-top:6px"><button id="frGo" style="flex:1;min-height:46px">선택한 곳 찾기</button><button class="ghost" id="frClr" style="min-height:46px;padding:0 14px">전체 해제</button></div></div>
+  </div>
   <div class="tabs" id="cTabs" hidden><button id="tNear">가까운 순</button><button id="tRate">추천순(별점)</button></div>
   <div id="nOut"></div>
   <p><button class="ghost" id="nMore">범위 넓히기</button></p>
@@ -201,7 +205,8 @@ $('tNear').onclick=function(){CM='near';near(NK,NI)};
 $('tRate').onclick=function(){CM='rate';near(NK,NI)};
 $('mFr').onclick=function(){near('fr',0)};
 $('frGo').onclick=function(){put('frSel',JSON.stringify(frPicked()));near('fr',0)};
-$('frClr').onclick=function(){put('frSel','[]');frDraw();$('nOut').innerHTML=''};
+$('frClr').onclick=function(){put('frSel','[]');FRS=[];frDraw();$('nOut').innerHTML=''};
+$('frEdit').onclick=function(){FRS=frSel();frDraw();frFold(false)};
 $('mStay').onclick=function(){near('stay',0)};
 $('mPark').onclick=function(){near('park',0)};
 $('mAtm').onclick=function(){near('atm',0)};
@@ -390,26 +395,37 @@ function renderPark(p,i,pk){
 // 프랜차이즈: [표시이름, 검색어(생략 시 표시이름), 이름 확인 정규식(생략 시 표시이름)]
 var FRG=[
  ['커피',[['스타벅스'],['투썸플레이스'],['이디야커피'],['메가MGC커피','메가커피','메가'],['컴포즈커피'],['빽다방'],['할리스'],['폴 바셋','폴바셋','폴\\s?바셋'],['파스쿠찌'],['더벤티'],['매머드커피','매머드','매머드']]],
- ['베이커리·디저트',[['파리바게뜨'],['뚜레쥬르'],['던킨'],['배스킨라빈스'],['크리스피크림도넛','크리스피크림','크리스피']]],
+ ['빵·디저트',[['파리바게뜨'],['뚜레쥬르'],['던킨'],['배스킨라빈스'],['크리스피크림도넛','크리스피크림','크리스피']]],
  ['치킨',[['BHC','bhc','bhc'],['BBQ','BBQ','bbq|비비큐'],['교촌치킨','교촌'],['굽네치킨','굽네'],['네네치킨'],['처갓집양념치킨','처갓집'],['푸라닭'],['노랑통닭'],['페리카나']]],
  ['햄버거',[['맥도날드'],['버거킹'],['롯데리아'],['맘스터치'],['KFC','KFC','kfc']]],
  ['피자',[['도미노피자','도미노'],['피자헛'],['파파존스'],['미스터피자']]],
  ['편의점',[['CU','CU','^cu|\\bcu\\b'],['GS25'],['세븐일레븐'],['이마트24']]],
- ['분식·한식',[['김밥천국'],['본죽'],['한솥도시락','한솥'],['신전떡볶이','신전']]]
+ ['분식',[['김밥천국'],['본죽'],['한솥도시락','한솥'],['신전떡볶이','신전']]]
 ];
 var FRB={};FRG.forEach(function(g){g[1].forEach(function(b){FRB[b[0]]={q:b[1]||b[0],re:new RegExp(b[2]||b[0],'i')}})});
 function frSel(){try{return JSON.parse(get('frSel')||'[]').filter(function(n){return FRB[n]})}catch(e){return []}}
+var FRS=null,FRT=0;
 function frDraw(){
-  var sel=frSel(),h='';
-  FRG.forEach(function(g){
-    h+='<p class="muted" style="margin:10px 0 6px"><b>'+esc(g[0])+'</b></p><div>';
-    g[1].forEach(function(b){h+='<label class="ck'+(sel.indexOf(b[0])>=0?' on':'')+'"><input type="checkbox" value="'+esc(b[0])+'"'+(sel.indexOf(b[0])>=0?' checked':'')+'>'+esc(b[0])+'</label>'});
-    h+='</div>';
+  if(FRS===null)FRS=frSel();
+  var t='<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px">';
+  FRG.forEach(function(g,gi){
+    var n=g[1].filter(function(b){return FRS.indexOf(b[0])>=0}).length;
+    t+='<button class="ghost" data-g="'+gi+'" style="min-height:38px;padding:0 12px;font-size:14px;white-space:nowrap;flex:none'+(gi===FRT?';background:var(--main);color:var(--onmain);border-color:var(--main)':'')+'">'+esc(g[0])+(n?' '+n:'')+'</button>';
   });
-  $('frBox').innerHTML=h;
-  $('frBox').querySelectorAll('input').forEach(function(i){i.onchange=function(){i.parentNode.className='ck'+(i.checked?' on':'')}});
+  t+='</div><div>';
+  FRG[FRT][1].forEach(function(b){var on=FRS.indexOf(b[0])>=0;t+='<label class="ck'+(on?' on':'')+'"><input type="checkbox" value="'+esc(b[0])+'"'+(on?' checked':'')+'>'+esc(b[0])+'</label>'});
+  t+='</div>';
+  $('frBox').innerHTML=t;
+  $('frBox').querySelectorAll('button[data-g]').forEach(function(x){x.onclick=function(){FRT=parseInt(x.getAttribute('data-g'),10);frDraw()}});
+  $('frBox').querySelectorAll('input').forEach(function(i){i.onchange=function(){
+    var k=FRS.indexOf(i.value);if(i.checked&&k<0)FRS.push(i.value);if(!i.checked&&k>=0)FRS.splice(k,1);frDraw()}});
 }
-function frPicked(){var a=[];$('frBox').querySelectorAll('input:checked').forEach(function(i){a.push(i.value)});return a}
+function frPicked(){return (FRS||frSel()).slice()}
+function frFold(on){
+  var sel=frSel();
+  $('frBody').hidden=on;$('frSum').hidden=!on;
+  if(on)$('frSumT').textContent='선택: '+(sel.length?sel.join(', '):'없음');
+}
 async function frSearch(p,i,c){
   var sel=frSel(),N=NEAR.fr;
   if(!sel.length){$('nOut').innerHTML='<div class="card muted">위에서 브랜드를 고르고 "선택한 곳 찾기"를 누르세요.</div>';return}
@@ -436,7 +452,7 @@ async function near(k,i){
   $('nTitle').textContent=N.t+' · 반경 '+fmt(N.r[i]);
   $('nMore').hidden=i>=N.r.length-1;
   $('cTabs').hidden=!(k==='cafe'||k==='food');
-  $('frPick').hidden=k!=='fr';if(k==='fr'&&$('frBox').innerHTML==='')frDraw();
+  $('frPick').hidden=k!=='fr';if(k==='fr'){if($('frBox').innerHTML==='')frDraw();frFold(frSel().length>0)}
   $('tNear').className=CM==='near'?'on':'';$('tRate').className=CM==='rate'?'on':'';
   $('nOut').innerHTML='<div class="card muted">현재 위치 확인 중…</div>';
   var c=new AbortController();var t=setTimeout(function(){c.abort()},15000);
