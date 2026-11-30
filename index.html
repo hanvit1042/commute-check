@@ -45,6 +45,9 @@ label{display:block;font-weight:700;font-size:15px;margin-top:8px}
 .dot:first-child{margin-left:0}
 .menu{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .menu button{min-height:88px}.menu button:last-child:nth-child(odd){grid-column:1/-1}
+.ck{display:inline-block;margin:0 6px 8px 0;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:15px;cursor:pointer;user-select:none}
+.ck input{display:none}
+.ck.on{background:var(--main);color:var(--onmain);border-color:var(--main)}
 .menu small{display:block;font-weight:400;font-size:14px}
 .it{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .it:first-of-type{border-top:0}
@@ -91,7 +94,7 @@ label{display:block;font-weight:700;font-size:15px;margin-top:8px}
     <button id="mBack">퇴근 확인<small>회사 → 집</small></button>
     <button id="mFood">주변 맛집<small>현재 위치 기준</small></button>
     <button id="mCafe">주변 까페<small>현재 위치 기준</small></button>
-    <button id="mBakery">주변 빵집<small>현재 위치 기준</small></button>
+    <button id="mFr">프랜차이즈 찾기<small>커피·베이커리·치킨 등 선택</small></button>
     <button id="mStay">주변 숙소<small>현재 위치 기준</small></button>
     <button id="mPark">주변 공영주차장<small>현재 위치 기준</small></button>
     <button id="mAtm">주변 ATM<small>현재 위치 기준</small></button>
@@ -120,6 +123,7 @@ label{display:block;font-weight:700;font-size:15px;margin-top:8px}
 <section id="near" hidden>
   <p><button class="ghost toHome">← 처음으로</button></p>
   <h2 id="nTitle"></h2>
+  <div id="frPick" class="card" hidden><div id="frBox"></div><button id="frGo" style="width:100%">선택한 곳 찾기</button><p style="margin:8px 0 0"><button class="ghost" id="frClr">전체 해제</button></p></div>
   <div class="tabs" id="cTabs" hidden><button id="tNear">가까운 순</button><button id="tRate">추천순(별점)</button></div>
   <div id="nOut"></div>
   <p><button class="ghost" id="nMore">범위 넓히기</button></p>
@@ -195,7 +199,9 @@ var CM='near';
 $('mCafe').onclick=function(){CM='near';near('cafe',0)};
 $('tNear').onclick=function(){CM='near';near(NK,NI)};
 $('tRate').onclick=function(){CM='rate';near(NK,NI)};
-$('mBakery').onclick=function(){near('bakery',0)};
+$('mFr').onclick=function(){near('fr',0)};
+$('frGo').onclick=function(){put('frSel',JSON.stringify(frPicked()));near('fr',0)};
+$('frClr').onclick=function(){put('frSel','[]');frDraw();$('nOut').innerHTML=''};
 $('mStay').onclick=function(){near('stay',0)};
 $('mPark').onclick=function(){near('park',0)};
 $('mAtm').onclick=function(){near('atm',0)};
@@ -207,7 +213,7 @@ $('nMore').onclick=function(){if(NK==='tour')tour(NI+1);else near(NK,NI+1)};
 var NEAR={
   food:{t:'주변 맛집',u:'search/category.json?category_group_code=FD6',r:[500,1000,2000]},
   cafe:{t:'주변 까페',r:[500,1000,2000]},
-  bakery:{t:'주변 빵집',u:'search/keyword.json?query='+encodeURIComponent('빵집'),r:[500,1000,2000]},
+  fr:{t:'프랜차이즈 찾기',r:[500,1000,2000]},
   stay:{t:'주변 숙소',u:'search/category.json?category_group_code=AD5',r:[2000,5000,10000]},
   park:{t:'주변 공영주차장',u:'search/keyword.json?query='+encodeURIComponent('공영주차장'),r:[500,1000,2000]},
   atm:{t:'주변 ATM',u:'search/keyword.json?query=ATM',r:[500,1000,2000]},
@@ -381,12 +387,56 @@ function renderPark(p,i,pk){
   $('nOut').querySelectorAll('button[data-m]').forEach(function(b){b.onclick=function(){PM=parseInt(b.getAttribute('data-m'),10);renderPark(p,i,pk)}});
   $('nOut').querySelectorAll('button[data-s]').forEach(function(b){b.onclick=function(){PS=b.getAttribute('data-s');renderPark(p,i,pk)}});
 }
+// 프랜차이즈: [표시이름, 검색어(생략 시 표시이름), 이름 확인 정규식(생략 시 표시이름)]
+var FRG=[
+ ['커피',[['스타벅스'],['투썸플레이스'],['이디야커피'],['메가MGC커피','메가커피','메가'],['컴포즈커피'],['빽다방'],['할리스'],['폴 바셋','폴바셋','폴\\s?바셋'],['파스쿠찌'],['더벤티'],['매머드커피','매머드','매머드']]],
+ ['베이커리·디저트',[['파리바게뜨'],['뚜레쥬르'],['던킨'],['배스킨라빈스'],['크리스피크림도넛','크리스피크림','크리스피']]],
+ ['치킨',[['BHC','bhc','bhc'],['BBQ','BBQ','bbq|비비큐'],['교촌치킨','교촌'],['굽네치킨','굽네'],['네네치킨'],['처갓집양념치킨','처갓집'],['푸라닭'],['노랑통닭'],['페리카나']]],
+ ['햄버거',[['맥도날드'],['버거킹'],['롯데리아'],['맘스터치'],['KFC','KFC','kfc']]],
+ ['피자',[['도미노피자','도미노'],['피자헛'],['파파존스'],['미스터피자']]],
+ ['편의점',[['CU','CU','^cu|\\bcu\\b'],['GS25'],['세븐일레븐'],['이마트24']]],
+ ['분식·한식',[['김밥천국'],['본죽'],['한솥도시락','한솥'],['신전떡볶이','신전']]]
+];
+var FRB={};FRG.forEach(function(g){g[1].forEach(function(b){FRB[b[0]]={q:b[1]||b[0],re:new RegExp(b[2]||b[0],'i')}})});
+function frSel(){try{return JSON.parse(get('frSel')||'[]').filter(function(n){return FRB[n]})}catch(e){return []}}
+function frDraw(){
+  var sel=frSel(),h='';
+  FRG.forEach(function(g){
+    h+='<p class="muted" style="margin:10px 0 6px"><b>'+esc(g[0])+'</b></p><div>';
+    g[1].forEach(function(b){h+='<label class="ck'+(sel.indexOf(b[0])>=0?' on':'')+'"><input type="checkbox" value="'+esc(b[0])+'"'+(sel.indexOf(b[0])>=0?' checked':'')+'>'+esc(b[0])+'</label>'});
+    h+='</div>';
+  });
+  $('frBox').innerHTML=h;
+  $('frBox').querySelectorAll('input').forEach(function(i){i.onchange=function(){i.parentNode.className='ck'+(i.checked?' on':'')}});
+}
+function frPicked(){var a=[];$('frBox').querySelectorAll('input:checked').forEach(function(i){a.push(i.value)});return a}
+async function frSearch(p,i,c){
+  var sel=frSel(),N=NEAR.fr;
+  if(!sel.length){$('nOut').innerHTML='<div class="card muted">위에서 브랜드를 고르고 "선택한 곳 찾기"를 누르세요.</div>';return}
+  var hd={Authorization:'KakaoAK '+(get('kakaoKey')||DEF.kakao)};
+  var rs=await Promise.all(sel.map(function(n){
+    var b=FRB[n];
+    return fetch('https://dapi.kakao.com/v2/local/search/keyword.json?query='+encodeURIComponent(b.q)+'&x='+p[1]+'&y='+p[0]+'&radius='+N.r[i]+'&sort=distance&size=15',{headers:hd,signal:c.signal})
+      .then(function(r){return r.json()}).then(function(j){if(!j.documents)throw new Error(j.message||'조회 실패');return j.documents.filter(function(x){return b.re.test(x.place_name)}).map(function(x){x._b=n;return x})});
+  }));
+  var seen={},all=[];
+  rs.forEach(function(a){a.forEach(function(x){if(!seen[x.id]){seen[x.id]=1;all.push(x)}})});
+  all.sort(function(a,b){return (parseInt(a.distance,10)||0)-(parseInt(b.distance,10)||0)});
+  if(!all.length){$('nOut').innerHTML='<div class="card muted">이 반경에는 선택한 브랜드 매장이 없습니다. 아래 "범위 넓히기"를 눌러 보세요.</div>';return}
+  var h='<div class="card">';
+  all.slice(0,20).forEach(function(x){
+    h+='<div class="it"><b>'+esc(x.place_name)+'</b><span class="m"> '+fmt(parseInt(x.distance,10)||0)+'</span><br><span class="m">'+esc(x.road_address_name||x.address_name||'')+(x.phone?' · '+esc(x.phone):'')+'</span><br>'
+      +nav(x.place_name,x.y,x.x)+'<a class="lk" target="_blank" rel="noopener" href="'+esc(x.place_url||'#')+'">후기·상세</a></div>';
+  });
+  $('nOut').innerHTML=h+'</div><p class="muted">선택한 브랜드 '+sel.length+'개 · 반경 '+fmt(N.r[i])+' 안 가까운 '+Math.min(20,all.length)+'곳 (전체 '+all.length+'곳)</p>';
+}
 async function near(k,i){
   var N=NEAR[k];NK=k;NI=i;
   view('near');
   $('nTitle').textContent=N.t+' · 반경 '+fmt(N.r[i]);
   $('nMore').hidden=i>=N.r.length-1;
   $('cTabs').hidden=!(k==='cafe'||k==='food');
+  $('frPick').hidden=k!=='fr';if(k==='fr'&&$('frBox').innerHTML==='')frDraw();
   $('tNear').className=CM==='near'?'on':'';$('tRate').className=CM==='rate'?'on':'';
   $('nOut').innerHTML='<div class="card muted">현재 위치 확인 중…</div>';
   var c=new AbortController();var t=setTimeout(function(){c.abort()},15000);
@@ -448,6 +498,7 @@ async function near(k,i){
       $('nOut').innerHTML=hc;
       return;
     }
+    if(k==='fr'){await frSearch(p,i,c);return}
     if(k==='park'){var pk=await parkData();if(pk&&pk.p&&pk.p.length){renderPark(p,i,pk);return}}
     var u='https://dapi.kakao.com/v2/local/'+N.u+'&x='+p[1]+'&y='+p[0]+'&radius='+N.r[i]+'&sort=distance&size=15';
     var r=await fetch(u,{headers:{Authorization:'KakaoAK '+(get('kakaoKey')||DEF.kakao)},signal:c.signal});
@@ -455,7 +506,6 @@ async function near(k,i){
     if(!j.documents)throw new Error(j.message||'조회 실패');
     var d=j.documents;
     if(k==='food'){d=d.filter(function(x){return (x.category_name||'').indexOf('카페')<0})}
-    if(k==='bakery'){var g3=d.filter(function(x){return /베이커리|제과|빵/.test((x.category_name||'')+x.place_name)});if(g3.length)d=g3}
     if(k==='atm'){var g2=d.filter(function(x){return /ATM|현금|CD기|365/i.test(x.place_name)});if(g2.length)d=g2}
     if(k==='park'){var g=d.filter(function(x){return x.place_name.indexOf('공영')>-1});if(g.length)d=g}
     if(!d.length){$('nOut').innerHTML='<div class="card muted">이 반경에는 결과가 없습니다. 아래 "범위 넓히기"를 눌러 보세요.</div>';return}
