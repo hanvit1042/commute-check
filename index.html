@@ -44,7 +44,8 @@ label{display:block;font-weight:700;font-size:15px;margin-top:8px}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin:0 4px 0 10px}
 .dot:first-child{margin-left:0}
 .menu{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.menu button{min-height:88px}.menu small{display:block;font-weight:400;font-size:14px}
+.menu button{min-height:88px}.menu button:last-child:nth-child(odd){grid-column:1/-1}
+.menu small{display:block;font-weight:400;font-size:14px}
 .it{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .it:first-of-type{border-top:0}
 .it b{display:block;font-size:19px}.it .m{color:var(--sub);font-size:15px}
@@ -92,6 +93,7 @@ label{display:block;font-weight:700;font-size:15px;margin-top:8px}
     <button id="mCafe">주변 까페<small>현재 위치 기준</small></button>
     <button id="mStay">주변 숙소<small>현재 위치 기준</small></button>
     <button id="mPark">주변 공영주차장<small>현재 위치 기준</small></button>
+    <button id="mAtm">주변 ATM<small>현재 위치 기준</small></button>
     <button id="mGas">주유소 가격 판단<small>연료 칸수 기준</small></button>
     <button id="mTour">주변 관광·역사 이야기<small>현재 위치 기준</small></button>
   </div>
@@ -194,6 +196,7 @@ $('tNear').onclick=function(){CM='near';near(NK,NI)};
 $('tRate').onclick=function(){CM='rate';near(NK,NI)};
 $('mStay').onclick=function(){near('stay',0)};
 $('mPark').onclick=function(){near('park',0)};
+$('mAtm').onclick=function(){near('atm',0)};
 $('mGas').onclick=gasOpen;
 $('mTour').onclick=function(){tour(0)};
 $('nMore').onclick=function(){if(NK==='tour')tour(NI+1);else near(NK,NI+1)};
@@ -204,6 +207,7 @@ var NEAR={
   cafe:{t:'주변 까페',r:[500,1000,2000]},
   stay:{t:'주변 숙소',u:'search/category.json?category_group_code=AD5',r:[2000,5000,10000]},
   park:{t:'주변 공영주차장',u:'search/keyword.json?query='+encodeURIComponent('공영주차장'),r:[500,1000,2000]},
+  atm:{t:'주변 ATM',u:'search/keyword.json?query=ATM',r:[500,1000,2000]},
   gas:{t:'주변 주유소',u:'search/category.json?category_group_code=OL7',r:[2000,5000,10000]}
 };
 var NK=null,NI=0;
@@ -448,6 +452,7 @@ async function near(k,i){
     if(!j.documents)throw new Error(j.message||'조회 실패');
     var d=j.documents;
     if(k==='food'){d=d.filter(function(x){return (x.category_name||'').indexOf('카페')<0})}
+    if(k==='atm'){var g2=d.filter(function(x){return /ATM|현금|CD기|365/i.test(x.place_name)});if(g2.length)d=g2}
     if(k==='park'){var g=d.filter(function(x){return x.place_name.indexOf('공영')>-1});if(g.length)d=g}
     if(!d.length){$('nOut').innerHTML='<div class="card muted">이 반경에는 결과가 없습니다. 아래 "범위 넓히기"를 눌러 보세요.</div>';return}
     var h='<div class="card">';
